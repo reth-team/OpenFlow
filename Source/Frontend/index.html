@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ProFlow — Process Manager</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:system-ui,-apple-system,Segoe UI,sans-serif;
+  background:#07070f;color:#e2e8f0;
+  height:100vh;display:flex;align-items:center;justify-content:center;
+  position:relative;overflow:hidden;
+}
+body::before{
+  content:"";position:fixed;inset:0;z-index:0;
+  background:radial-gradient(ellipse at 20% 40%,rgba(99,102,241,.15) 0%,transparent 55%),
+    radial-gradient(ellipse at 80% 60%,rgba(168,85,247,.12) 0%,transparent 55%);
+  animation:bgPulse 10s ease-in-out infinite alternate;
+}
+@keyframes bgPulse{
+  0%{opacity:.5;transform:scale(1)}
+  100%{opacity:1;transform:scale(1.05)}
+}
+
+.app{
+  position:relative;z-index:1;width:96vw;max-width:1200px;height:90vh;
+  background:rgba(7,7,15,.72);backdrop-filter:blur(30px);
+  -webkit-backdrop-filter:blur(30px);
+  border:1px solid rgba(255,255,255,.05);border-radius:24px;
+  display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 30px 80px rgba(0,0,0,.6);
+  animation:appear .5s ease-out;
+}
+@keyframes appear{
+  from{opacity:0;transform:translateY(16px) scale(.98)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+
+.header{
+  display:flex;align-items:center;gap:12px;padding:20px 28px 0;
+  flex-shrink:0;
+}
+.header h1{
+  font-size:20px;font-weight:650;
+  background:linear-gradient(135deg,#c084fc,#38bdf8);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+.header .sub{font-size:12px;color:#475569}
+.badge{
+  font-size:11px;padding:3px 10px;border-radius:999px;
+  background:rgba(99,102,241,.12);color:#a5b4fc;
+  border:1px solid rgba(99,102,241,.12);margin-left:auto;
+}
+
+.toolbar{
+  display:flex;gap:10px;align-items:center;
+  padding:16px 28px;flex-shrink:0;flex-wrap:wrap;
+}
+.btn{
+  padding:9px 18px;border:none;border-radius:10px;font-size:13px;
+  font-weight:500;cursor:pointer;white-space:nowrap;
+  display:inline-flex;align-items:center;gap:6px;
+  transition:transform .12s,box-shadow .2s,background .2s;
+}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btnPrimary{
+  background:linear-gradient(135deg,#6366f1,#8b5cf6);color:#fff;
+  box-shadow:0 4px 14px rgba(99,102,241,.25);
+}
+.btnPrimary:hover{box-shadow:0 6px 20px rgba(99,102,241,.35)}
+.btnDanger{
+  background:rgba(239,68,68,.12);color:#fca5a5;
+  border:1px solid rgba(239,68,68,.15);
+}
+.btnDanger:hover{background:rgba(239,68,68,.2);color:#fecaca}
+.btnOutline{
+  background:rgba(255,255,255,.04);color:#94a3b8;border:1px solid rgba(255,255,255,.06);
+}
+.btnOutline:hover{background:rgba(255,255,255,.07);color:#e2e8f0}
+
+.search{flex:1;max-width:280px;position:relative}
+.search input{
+  width:100%;padding:9px 14px 9px 34px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.03);color:#e2e8f0;font-size:13px;
+  outline:none;transition:border-color .2s;
+}
+.search input::placeholder{color:#475569}
+.search input:focus{border-color:rgba(99,102,241,.4)}
+.search .icon{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:#475569;font-size:13px;pointer-events:none}
+
+.statsRow{
+  display:flex;gap:24px;padding:0 28px 14px;flex-shrink:0;
+  font-size:12px;color:#64748b;border-bottom:1px solid rgba(255,255,255,.04);
+}
+
+.tableWrap{flex:1;overflow-y:auto;padding:0 28px 16px;min-height:0}
+.tableWrap::-webkit-scrollbar{width:5px}
+.tableWrap::-webkit-scrollbar-track{background:transparent}
+.tableWrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.06);border-radius:999px}
+
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{
+  position:sticky;top:0;background:rgba(7,7,15,.9);
+  padding:10px 12px;text-align:left;font-weight:500;
+  color:#64748b;font-size:11px;text-transform:uppercase;
+  letter-spacing:.05em;cursor:pointer;user-select:none;white-space:nowrap;
+  backdrop-filter:blur(10px);
+}
+th:hover{color:#94a3b8}
+th .arrow{color:#6366f1;margin-left:4px}
+td{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap}
+tr{cursor:pointer;transition:background .1s}
+tr:hover td{background:rgba(255,255,255,.03)}
+tr.selected td{background:rgba(99,102,241,.08)}
+tr.selected td:first-child{border-left:2px solid #6366f1;padding-left:10px}
+tr.killed td{opacity:.3;text-decoration:line-through}
+
+.pid{color:#64748b;font-family:monospace;font-size:11px;font-weight:500}
+.name{font-weight:500}
+.status{
+  display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;
+}
+.status.running{background:rgba(34,197,94,.12);color:#86efac}
+.status.sleeping{background:rgba(234,179,8,.12);color:#fde68a}
+.status.stopped{background:rgba(239,68,68,.12);color:#fca5a5}
+.status.zombie{background:rgba(107,114,128,.12);color:#d1d5db}
+
+.bar{display:inline-flex;align-items:center;gap:6px;min-width:80px}
+.barTrack{width:60px;height:4px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden}
+.barFill{height:100%;border-radius:999px;transition:width .4s ease}
+.barFill.green{background:#22c55e}
+.barFill.blue{background:#6366f1}
+.barFill.orange{background:#f59e0b}
+.barFill.red{background:#ef4444}
+.barVal{font-size:11px;color:#94a3b8;min-width:36px}
+
+.empty{text-align:center;padding:60px 20px;color:#475569;font-size:14px}
+
+/* Modal */
+.overlay{
+  display:none;position:fixed;inset:0;z-index:100;
+  background:rgba(0,0,0,.5);backdrop-filter:blur(8px);
+  align-items:center;justify-content:center;
+}
+.overlay.show{display:flex}
+.modal{
+  width:600px;max-height:80vh;background:rgba(15,15,28,.95);
+  backdrop-filter:blur(24px);border:1px solid rgba(255,255,255,.06);
+  border-radius:20px;padding:28px;overflow-y:auto;
+  animation:modalIn .25s ease-out;
+}
+@keyframes modalIn{
+  from{opacity:0;transform:scale(.95) translateY(10px)}
+  to{opacity:1;transform:scale(1) translateY(0)}
+}
+.modal::-webkit-scrollbar{width:4px}
+.modal::-webkit-scrollbar-thumb{background:rgba(255,255,255,.06);border-radius:999px}
+
+.modalHeader{
+  display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;
+}
+.modalTitle{font-size:17px;font-weight:600;display:flex;align-items:center;gap:8px}
+.modalClose{
+  background:none;border:none;color:#64748b;font-size:20px;
+  cursor:pointer;padding:4px 8px;border-radius:8px;
+}
+.modalClose:hover{background:rgba(255,255,255,.06);color:#e2e8f0}
+
+.mSection{margin-bottom:16px}
+.mSectionTitle{
+  font-size:11px;text-transform:uppercase;letter-spacing:.05em;
+  color:#64748b;margin-bottom:8px;padding-bottom:4px;
+  border-bottom:1px solid rgba(255,255,255,.04);
+}
+.mRow{
+  display:flex;justify-content:space-between;align-items:flex-start;
+  padding:4px 0;font-size:13px;gap:12px;
+}
+.mRow .mL{color:#64748b;flex-shrink:0}
+.mRow .mR{color:#e2e8f0;text-align:right;word-break:break-all;font-size:12px}
+
+.modal .btn{margin-top:12px}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:28px;left:50%;z-index:200;
+  transform:translateX(-50%) translateY(90px);
+  background:rgba(20,20,40,.92);backdrop-filter:blur(14px);
+  padding:11px 22px;border-radius:10px;font-size:13px;color:#cbd5e1;
+  border:1px solid rgba(255,255,255,.06);
+  opacity:0;transition:all .4s ease;pointer-events:none;
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <div class="header">
+    <h1>ProFlow</h1>
+    <span class="sub">Process Manager</span>
+    <span class="badge">v0.1.0</span>
+  </div>
+
+  <div class="toolbar">
+    <div class="search">
+      <span class="icon">🔍</span>
+      <input id="search" placeholder="Фильтр по имени..." oninput="onSearch()">
+    </div>
+    <button class="btn btnPrimary" onclick="refresh()">⟳ Обновить</button>
+    <button class="btn btnOutline" onclick="killSelected()">✕ Завершить</button>
+    <button class="btn btnOutline" onclick="logAction()">📝 Лог</button>
+  </div>
+
+  <div class="statsRow" id="stats">
+    <span>Загрузка...</span>
+  </div>
+
+  <div class="tableWrap" id="tableWrap">
+    <table>
+      <thead><tr>
+        <th onclick="sort('pid')">PID <span class="arrow" id="aPid"></span></th>
+        <th onclick="sort('name')">Имя <span class="arrow" id="aName"></span></th>
+        <th onclick="sort('cpu')">CPU <span class="arrow" id="aCpu">▼</span></th>
+        <th onclick="sort('mem')">Память <span class="arrow" id="aMem"></span></th>
+        <th>RSS</th>
+        <th onclick="sort('status')">Статус <span class="arrow" id="aStatus"></span></th>
+        <th>Пользователь</th>
+        <th>Потоки</th>
+        <th>Старт</th>
+      </tr></thead>
+      <tbody id="tbody">
+        <tr><td colspan="9" class="empty">Загрузка процессов...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- Detail Modal -->
+<div class="overlay" id="modal">
+  <div class="modal" id="modalContent">
+    <div class="modalHeader">
+      <div class="modalTitle" id="modalTitle">Процесс</div>
+      <button class="modalClose" onclick="closeModal()">✕</button>
+    </div>
+    <div id="modalBody">Загрузка...</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ────────────────────────────────────────────────
+let processes = []
+let sortKey = "cpu"
+let sortDir = -1
+let selectedPid = null
+let killedPids = new Set()
+let filterVal = ""
+
+// ── Utils ────────────────────────────────────────────────
+function toast(m){
+  const t=document.getElementById('toast')
+  t.textContent=m;t.classList.add('show')
+  setTimeout(()=>t.classList.remove('show'),2200)
+}
+
+function barClass(v){
+  if(v>70) return 'red'
+  if(v>40) return 'orange'
+  if(v>15) return 'blue'
+  return 'green'
+}
+
+// ── Sort / Filter ────────────────────────────────────────
+function sort(k){
+  if(sortKey===k) sortDir*=-1
+  else{sortKey=k;sortDir=-1}
+  document.querySelectorAll('th .arrow').forEach(a=>a.textContent='')
+  const a=document.getElementById('a'+k.charAt(0).toUpperCase()+k.slice(1))
+  if(a) a.textContent=sortDir===-1?'▼':'▲'
+  render()
+}
+
+function onSearch(){
+  filterVal=document.getElementById('search').value.trim().toLowerCase()
+  refresh()
+}
+
+// ── API ──────────────────────────────────────────────────
+function refresh(){
+  window.pywebview.api.send({event:"get_processes",data:{filter:filterVal,sort:sortKey}})
+}
+
+function killProcess(pid){
+  window.pywebview.api.send({event:"kill_process",data:{pid}})
+}
+
+function getDetail(pid){
+  document.getElementById('modal').classList.add('show')
+  document.getElementById('modalBody').innerHTML='<div style="text-align:center;padding:20px;color:#475569">Загрузка...</div>'
+  window.pywebview.api.send({event:"get_process_detail",data:{pid}})
+}
+
+function closeModal(){
+  document.getElementById('modal').classList.remove('show')
+}
+
+function killSelected(){
+  if(!selectedPid) return toast('Выберите процесс')
+  if(!confirm('Завершить процесс PID '+selectedPid+'?')) return
+  killProcess(selectedPid)
+}
+
+function logAction(){
+  window.pywebview.api.send({trigger:"log_action",data:"Пользователь открыл Process Manager"})
+  toast('Записано в logs.txt')
+}
+
+// ── Render ───────────────────────────────────────────────
+function render(){
+  const tbody=document.getElementById('tbody')
+  const stats=document.getElementById('stats')
+
+  if(!processes.length){
+    tbody.innerHTML='<tr><td colspan="9" class="empty">Нет процессов</td></tr>'
+    stats.innerHTML='<span>Нет данных</span>'
+    return
+  }
+
+  const sorted=[...processes]
+  sorted.sort((a,b)=>{
+    let va=a[sortKey],vb=b[sortKey]
+    if(typeof va==='string') va=va.toLowerCase()
+    if(typeof vb==='string') vb=vb.toLowerCase()
+    if(va<vb) return -1*sortDir
+    if(va>vb) return 1*sortDir
+    return 0
+  })
+
+  tbody.innerHTML=sorted.map(p=>`
+    <tr class="${killedPids.has(p.pid)?'killed':''} ${selectedPid===p.pid?'selected':''}"
+        onclick="select(${p.pid})" ondblclick="getDetail(${p.pid})">
+      <td><span class="pid">${p.pid}</span></td>
+      <td class="name">${esc(p.name)}</td>
+      <td><div class="bar"><div class="barTrack"><div class="barFill ${barClass(p.cpu)}" style="width:${Math.min(p.cpu,100)}%"></div></div><span class="barVal">${p.cpu.toFixed(1)}%</span></div></td>
+      <td><div class="bar"><div class="barTrack"><div class="barFill ${barClass(p.mem)}" style="width:${Math.min(p.mem,100)}%"></div></div><span class="barVal">${p.mem.toFixed(1)}%</span></div></td>
+      <td style="font-size:12px;color:#94a3b8">${p.mem_rss}</td>
+      <td><span class="status ${p.status}">${p.status}</span></td>
+      <td style="color:#94a3b8;font-size:12px">${p.user}</td>
+      <td style="color:#94a3b8;font-size:12px">${p.threads}</td>
+      <td style="color:#94a3b8;font-size:12px">${p.started}</td>
+    </tr>
+  `).join('')
+
+  const cpuAvg=processes.reduce((s,p)=>s+p.cpu,0)/processes.length
+  const memAvg=processes.reduce((s,p)=>s+p.mem,0)/processes.length
+  const cpuSum=processes.reduce((s,p)=>s+p.cpu,0)
+  stats.innerHTML=`
+    <span>📊 <b>${processes.length}</b> процессов показано из <b>${processes[0]?processes[0]._total||'—':'—'}</b> в системе</span>
+    <span style="color:#94a3b8">·</span>
+    <span>CPU Σ <b>${cpuSum.toFixed(1)}%</b> · avg <b>${cpuAvg.toFixed(1)}%</b></span>
+    <span style="color:#94a3b8">·</span>
+    <span>💾 avg <b>${memAvg.toFixed(2)}%</b></span>
+  `
+}
+
+function esc(s){
+  const d=document.createElement('div')
+  d.textContent=s;return d.innerHTML
+}
+
+function select(pid){
+  selectedPid=selectedPid===pid?null:pid
+  render()
+}
+
+// ── Callbacks ────────────────────────────────────────────
+window.proflow_on = function(event){
+  const e=event.event,d=event.data
+
+  if(e==='get_processes_result'){
+    processes=(d.processes||[]).map(p=>({...p,_total:d.system_total}))
+    render()
+    return
+  }
+  if(e==='get_processes_error'){
+    toast('❌ '+(d?d.error:'Ошибка'))
+    return
+  }
+  if(e==='kill_process_result'){
+    if(d.success){
+      killedPids.add(d.pid)
+      toast('✕ Процесс '+d.name+' ('+d.pid+') завершён')
+      render()
+    }else{
+      toast('❌ '+(d.error||'Ошибка'))
+    }
+    return
+  }
+  if(e==='kill_process_error'){
+    toast('❌ '+(d?d.error:'Ошибка'))
+    return
+  }
+
+  if(e==='get_process_detail_result'){
+    if(d.error){
+      document.getElementById('modalBody').innerHTML=`<div style="text-align:center;padding:20px;color:#ef4444">${d.error}</div>`
+      return
+    }
+    document.getElementById('modalTitle').textContent='🔍 '+d.name+' ('+d.pid+')'
+    document.getElementById('modalBody').innerHTML=`
+      <div class="mSection"><div class="mSectionTitle">Основное</div>
+        <div class="mRow"><span class="mL">PID</span><span class="mR">${d.pid}</span></div>
+        <div class="mRow"><span class="mL">Имя</span><span class="mR">${esc(d.name)}</span></div>
+        <div class="mRow"><span class="mL">Статус</span><span class="mR">${d.status}</span></div>
+        <div class="mRow"><span class="mL">Пользователь</span><span class="mR">${d.user}</span></div>
+        <div class="mRow"><span class="mL">Создан</span><span class="mR">${d.created}</span></div>
+      </div>
+      <div class="mSection"><div class="mSectionTitle">Ресурсы</div>
+        <div class="mRow"><span class="mL">CPU</span><span class="mR">${d.cpu.toFixed(1)}%</span></div>
+        <div class="mRow"><span class="mL">Память</span><span class="mR">${d.mem.toFixed(2)}%</span></div>
+        <div class="mRow"><span class="mL">RSS</span><span class="mR">${d.mem_rss}</span></div>
+        <div class="mRow"><span class="mL">Virtual</span><span class="mR">${d.mem_vms}</span></div>
+        <div class="mRow"><span class="mL">Потоки</span><span class="mR">${d.threads}</span></div>
+        <div class="mRow"><span class="mL">Дочерние</span><span class="mR">${d.children}</span></div>
+      </div>
+      <div class="mSection"><div class="mSectionTitle">Пути</div>
+        <div class="mRow" style="flex-wrap:wrap"><span class="mL">Exe</span><span class="mR" style="font-size:11px">${esc(d.exe)}</span></div>
+        <div class="mRow" style="flex-wrap:wrap"><span class="mL">CWD</span><span class="mR" style="font-size:11px">${esc(d.cwd)}</span></div>
+        <div class="mRow" style="flex-wrap:wrap"><span class="mL">Cmd</span><span class="mR" style="font-size:11px">${esc(d.cmdline)}</span></div>
+      </div>
+      ${d.open_files&&d.open_files.length?`
+        <div class="mSection"><div class="mSectionTitle">Открытые файлы (${d.open_files.length})</div>
+          ${d.open_files.map(f=>`<div class="mRow" style="flex-wrap:wrap"><span class="mL">${f.mode}</span><span class="mR" style="font-size:11px">${esc(f.path)}</span></div>`).join('')}</div>
+      `:''}
+      ${d.connections&&d.connections.length?`
+        <div class="mSection"><div class="mSectionTitle">Соединения (${d.connections.length})</div>
+          ${d.connections.map(c=>`<div class="mRow"><span class="mL">${c.laddr}</span><span class="mR" style="font-size:11px">→ ${c.raddr} (${c.status})</span></div>`).join('')}</div>
+      `:''}
+      <button class="btn btnDanger" onclick="killProcess(${d.pid});closeModal()">✕ Завершить процесс</button>
+    `
+    return
+  }
+  if(e==='get_process_detail_error'){
+    document.getElementById('modalBody').innerHTML=`<div style="text-align:center;padding:20px;color:#ef4444">${d.error}</div>`
+    return
+  }
+}
+
+// ── Start ────────────────────────────────────────────────
+refresh()
+</script>
+</body>
+</html>
