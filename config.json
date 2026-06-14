@@ -1,8 +1,8 @@
 {
-    "name": "ProFlow Process Manager",
+    "name": "OpenFlow Template",
     "version": "0.1.0",
-    "description": "A workflow management system for data science projects.",
-    "author": "Your Name",
+    "description": "OpenFlow Framework app template",
+    "author": "devcota",
     "w": 1100,
     "h": 750
 }

@@ -1,11 +1,16 @@
+import asyncio
 import json
 import os
 import sys
 import traceback
 from concurrent.futures import ThreadPoolExecutor
-
+from xml.sax import handler
+from rich import inspect
 import webview
+import inspect
 
+ASYNC_EVENTS = {}
+ASYNC_TRIGGERS = {}
 
 class ProEvent:
 
@@ -34,7 +39,6 @@ class ProTrigger:
         self.handler = func
         return self
 
-
 class _API:
 
     def __init__(self, app: "ProFlow"):
@@ -52,6 +56,11 @@ class ProFlow:
         self._config = self._load_config(config_path)
         self._discover_handlers()
 
+    async def _call(self, handler, data):
+        if inspect.iscoroutinefunction(handler):
+            return await handler(data)
+        return handler(data)
+
     @staticmethod
     def _load_config(config_path: str) -> dict:
         if not config_path:
@@ -63,6 +72,10 @@ class ProFlow:
 
         with open(config_path, "r", encoding="utf-8") as f:
             return json.load(f)
+        
+    def _run_loop(self):
+        asyncio.set_event_loop(self.loop)
+        self.loop.run_forever()
 
     def _discover_handlers(self):
         self.events = {
@@ -93,45 +106,55 @@ class ProFlow:
         data = payload.get("data")
 
         if event_name:
+            asyncio.run_coroutine_threadsafe(
+                self._run_event(event_name, data),
+                self.loop
+        )
+
+        elif trigger_name:
+            asyncio.run_coroutine_threadsafe(
+                self._run_trigger(trigger_name, data),
+                self.loop
+        )
+
+        if event_name:
             self._executor.submit(self._run_event, event_name, data)
         elif trigger_name:
             self._executor.submit(self._run_trigger, trigger_name, data)
 
-    def _run_event(self, name: str, data):
+    async def _run_event(self, name, data):
         ev = self.events.get(name)
-        if ev is None or ev.handler is None:
-            print(f"[ProFlow] Событие '{name}' не найдено")
-            return
 
+        if not ev or not ev.handler:
+            print(f"[ProFlow] event not found: {name}")
+            return
         try:
-            result = ev.handler(data)
+            result = await self._call(ev.handler, data)
             self.emit(f"{name}_result", result)
-        except Exception as exc:
-            tb = traceback.format_exc()
-            print(f"[ProFlow] Ошибка в событии '{name}':\n{tb}")
-            self.emit(f"{name}_error", {"error": str(exc)})
-
-    def _run_trigger(self, name: str, data):
+        except Exception as e:
+            self.emit(f"{os.name}_error", {"error": str(e)})
+            
+    async def _run_trigger(self, name, data):
         tr = self.triggers.get(name)
-        if tr is None or tr.handler is None:
-            print(f"[ProFlow] Триггер '{name}' не найден")
+
+        if not tr or not tr.handler:
+            print(f"[ProFlow] trigger not found: {name}")
             return
 
         try:
-            tr.handler(data)
-        except Exception as exc:
-            tb = traceback.format_exc()
-            print(f"[ProFlow] Ошибка в триггере '{name}':\n{tb}")
+            await self._call(tr.handler, data)
+        except Exception as e:
+            print("[ProFlow] trigger error:", e)
 
     def start(self, html: str):
         api = _API(self)
 
         self.window = webview.create_window(
-            title=self._config.get("name", "ProFlow"),
+            title=self._config.get("name"),
             html=html,
             js_api=api,
-            width=self._config.get("w", 1100),
-            height=self._config.get("h", 750),
+            width=self._config.get("w"),
+            height=self._config.get("h"),
             resizable=True,
             min_size=(600, 400),
         )
